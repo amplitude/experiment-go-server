@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,7 +86,7 @@ func (c *Client) FetchV2WithContextAndOptions(user *experiment.User, ctx context
 	if err != nil {
 		c.log.Error("fetch error: %v", err)
 		if c.config.RetryBackoff.FetchRetries > 0 && shouldRetryFetch(err) {
-			return c.retryFetch(ctx, user, fetchOptions)
+			return c.retryFetch(ctx, user, fetchOptions, err)
 		} else {
 			return nil, err
 		}
@@ -142,26 +145,38 @@ func (c *Client) doFetch(ctx context.Context, user *experiment.User, timeout tim
 	defer resp.Body.Close()
 	c.log.Debug("fetch response: %v", *resp)
 	if resp.StatusCode != http.StatusOK {
-		return nil, &fetchError{StatusCode: resp.StatusCode, Message: resp.Status}
+		return nil, &fetchError{StatusCode: resp.StatusCode, Message: resp.Status, RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	return c.parseResponse(resp)
 }
 
-func (c *Client) retryFetch(ctx context.Context, user *experiment.User, fetchOptions *FetchOptions) (map[string]experiment.Variant, error) {
-	var err error
+func (c *Client) retryFetch(ctx context.Context, user *experiment.User, fetchOptions *FetchOptions, err error) (map[string]experiment.Variant, error) {
 	var variants map[string]experiment.Variant
-	var timer *time.Timer
 	delay := c.config.RetryBackoff.FetchRetryBackoffMin
 	for i := 0; i < c.config.RetryBackoff.FetchRetries; i++ {
 		c.log.Debug("retry attempt %v", i)
-		timer = time.NewTimer(delay)
-		<-timer.C
+		waitDelay := delay
+		if retryAfter, ok := retryAfterDelay(err, c.config.RetryBackoff.FetchRetryBackoffMax); !ok {
+			return nil, err
+		} else if retryAfter > waitDelay {
+			waitDelay = retryAfter
+		}
+		timer := time.NewTimer(waitDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 		variants, err = c.doFetch(ctx, user, c.config.RetryBackoff.FetchRetryTimeout, fetchOptions)
 		if err == nil && variants != nil {
 			c.log.Debug("retry attempt %v success", i)
 			return variants, nil
 		}
 		c.log.Debug("retry attempt %v error: %v", i, err)
+		if err != nil && !shouldRetryFetch(err) {
+			return nil, err
+		}
 		delay = time.Duration(math.Min(
 			float64(delay)*c.config.RetryBackoff.FetchRetryBackoffScalar,
 			float64(c.config.RetryBackoff.FetchRetryBackoffMax)),
@@ -169,6 +184,24 @@ func (c *Client) retryFetch(ctx context.Context, user *experiment.User, fetchOpt
 	}
 	c.log.Error("fetch retries failed after %v attempts: %v", c.config.RetryBackoff.FetchRetries, err)
 	return nil, err
+}
+
+func retryAfterDelay(err error, max time.Duration) (time.Duration, bool) {
+	fetchErr, ok := err.(*fetchError)
+	if !ok || (fetchErr.StatusCode != http.StatusTooManyRequests && fetchErr.StatusCode != http.StatusServiceUnavailable) {
+		return 0, true
+	}
+	seconds, parseErr := strconv.ParseInt(strings.TrimSpace(fetchErr.RetryAfter), 10, 64)
+	if errors.Is(parseErr, strconv.ErrRange) {
+		return 0, false
+	}
+	if parseErr != nil || seconds < 0 {
+		return 0, true
+	}
+	if seconds > int64(max/time.Second) {
+		return 0, false
+	}
+	return time.Duration(seconds) * time.Second, true
 }
 
 func (c *Client) parseResponse(resp *http.Response) (map[string]experiment.Variant, error) {
