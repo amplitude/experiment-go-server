@@ -154,6 +154,9 @@ func (c *Client) retryFetch(ctx context.Context, user *experiment.User, fetchOpt
 	var variants map[string]experiment.Variant
 	delay := c.config.RetryBackoff.FetchRetryBackoffMin
 	for i := 0; i < c.config.RetryBackoff.FetchRetries; i++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		c.log.Debug("retry attempt %v", i)
 		waitDelay := delay
 		if retryAfter, ok := retryAfterDelay(err, c.config.RetryBackoff.FetchRetryBackoffMax); !ok {
@@ -191,17 +194,32 @@ func retryAfterDelay(err error, max time.Duration) (time.Duration, bool) {
 	if !ok || (fetchErr.StatusCode != http.StatusTooManyRequests && fetchErr.StatusCode != http.StatusServiceUnavailable) {
 		return 0, true
 	}
-	seconds, parseErr := strconv.ParseInt(strings.TrimSpace(fetchErr.RetryAfter), 10, 64)
+	value := strings.TrimSpace(fetchErr.RetryAfter)
+	seconds, parseErr := strconv.ParseInt(value, 10, 64)
 	if errors.Is(parseErr, strconv.ErrRange) {
 		return 0, false
 	}
-	if parseErr != nil || seconds < 0 {
+	if parseErr == nil {
+		if seconds < 0 {
+			return 0, true
+		}
+		if seconds > int64(max/time.Second) {
+			return 0, false
+		}
+		return time.Duration(seconds) * time.Second, true
+	}
+	retryAt, timeErr := http.ParseTime(value)
+	if timeErr != nil {
 		return 0, true
 	}
-	if seconds > int64(max/time.Second) {
+	wait := time.Until(retryAt)
+	if wait > max {
 		return 0, false
 	}
-	return time.Duration(seconds) * time.Second, true
+	if wait < 0 {
+		return 0, true
+	}
+	return wait, true
 }
 
 func (c *Client) parseResponse(resp *http.Response) (map[string]experiment.Variant, error) {

@@ -67,49 +67,67 @@ func TestFetchRetryStopsAfterNonRetryableResponse(t *testing.T) {
 	require.Equal(t, int32(2), requests.Load())
 }
 
+func httpDateIn(d time.Duration) func() string {
+	return func() string { return time.Now().Add(d).UTC().Format(http.TimeFormat) }
+}
+
 func TestFetchRetryAfterLongerThanMaxStops(t *testing.T) {
+	headers := map[string]func() string{
+		"seconds":   func() string { return "60" },
+		"http-date": httpDateIn(60 * time.Second),
+	}
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests.Add(1)
-				w.Header().Set("Retry-After", "60")
-				w.WriteHeader(status)
-			}))
-			defer server.Close()
-			client := retryTestClient(server, &RetryBackoff{
-				FetchRetries: 2, FetchRetryBackoffMax: time.Second,
-				FetchRetryTimeout: time.Second,
-			}, time.Second)
-			_, err := client.FetchV2(&experiment.User{})
-			var fetchErr *fetchError
-			require.ErrorAs(t, err, &fetchErr)
-			require.Equal(t, status, fetchErr.StatusCode)
-			require.Equal(t, int32(1), requests.Load())
-		})
+		for format, retryAfter := range headers {
+			t.Run(http.StatusText(status)+"/"+format, func(t *testing.T) {
+				var requests atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests.Add(1)
+					w.Header().Set("Retry-After", retryAfter())
+					w.WriteHeader(status)
+				}))
+				defer server.Close()
+				client := retryTestClient(server, &RetryBackoff{
+					FetchRetries: 2, FetchRetryBackoffMax: time.Second,
+					FetchRetryTimeout: time.Second,
+				}, time.Second)
+				_, err := client.FetchV2(&experiment.User{})
+				var fetchErr *fetchError
+				require.ErrorAs(t, err, &fetchErr)
+				require.Equal(t, status, fetchErr.StatusCode)
+				require.Equal(t, int32(1), requests.Load())
+			})
+		}
 	}
 }
 
 func TestFetchRetryAfterShortDelay(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if requests.Add(1) == 1 {
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		_, _ = w.Write([]byte("{}"))
-	}))
-	defer server.Close()
-	client := retryTestClient(server, &RetryBackoff{
-		FetchRetries: 1, FetchRetryBackoffMax: 2 * time.Second,
-		FetchRetryTimeout: time.Second,
-	}, time.Second)
-	start := time.Now()
-	_, err := client.FetchV2(&experiment.User{})
-	require.NoError(t, err)
-	require.GreaterOrEqual(t, time.Since(start), time.Second)
-	require.Equal(t, int32(2), requests.Load())
+	headers := map[string]func() string{
+		"seconds":   func() string { return "1" },
+		"http-date": httpDateIn(2 * time.Second),
+	}
+	for format, retryAfter := range headers {
+		t.Run(format, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) == 1 {
+					w.Header().Set("Retry-After", retryAfter())
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				_, _ = w.Write([]byte("{}"))
+			}))
+			defer server.Close()
+			client := retryTestClient(server, &RetryBackoff{
+				FetchRetries: 1, FetchRetryBackoffMax: 3 * time.Second,
+				FetchRetryTimeout: time.Second,
+			}, time.Second)
+			start := time.Now()
+			_, err := client.FetchV2(&experiment.User{})
+			require.NoError(t, err)
+			require.GreaterOrEqual(t, time.Since(start), time.Second)
+			require.Equal(t, int32(2), requests.Load())
+		})
+	}
 }
 
 func TestFetchRetryPlainServerErrorAndTimeout(t *testing.T) {
