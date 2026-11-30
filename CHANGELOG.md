@@ -1,3 +1,11 @@
+## [1.13.2](https://github.com/amplitude/experiment-go-server/compare/v1.13.1...v1.13.2) (2026-11-30)
+
+
+### Performance Improvements
+
+* **local:** binary search cohort membership instead of linear scan ([#52](https://github.com/amplitude/experiment-go-server/issues/52)) ([147d144](https://github.com/amplitude/experiment-go-server/commit/147d144f409d0263f8ca99cb85a53939f7c6d9e2))
+* **local:** only look up cohorts targeted by the flags being evaluated ([#53](https://github.com/amplitude/experiment-go-server/issues/53)) ([f21a02c](https://github.com/amplitude/experiment-go-server/commit/f21a02c5e29d3d637f885d7c12052c7cd0d11add))
+
 ## [1.13.1](https://github.com/amplitude/experiment-go-server/compare/v1.13.0...v1.13.1) (2026-09-10)
 
 
