@@ -1,3 +1,10 @@
+## [1.13.3](https://github.com/amplitude/experiment-go-server/compare/v1.13.2...v1.13.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **remote:** respect cancellation, retry eligibility, and Retry-After in fetch retries ([#54](https://github.com/amplitude/experiment-go-server/issues/54)) ([14fcbda](https://github.com/amplitude/experiment-go-server/commit/14fcbda5cb794fc8e8680485dd2cf18201401402))
+
 ## [1.13.2](https://github.com/amplitude/experiment-go-server/compare/v1.13.1...v1.13.2) (2026-11-30)
 
 
