@@ -7,79 +7,120 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestGetAllCohortIDsFromFlag(t *testing.T) {
-	flags := getTestFlags()
-	expectedCohortIDs := []string{
-		"cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6", "cohort7", "cohort8",
+func idSet(ids ...string) map[string]struct{} {
+	set := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
 	}
-	expectedCohortIDSet := make(map[string]bool)
-	for _, id := range expectedCohortIDs {
-		expectedCohortIDSet[id] = true
-	}
+	return set
+}
 
-	for _, flag := range flags {
-		cohortIDs := getAllCohortIDsFromFlag(flag)
-		for id := range cohortIDs {
-			assert.True(t, expectedCohortIDSet[id])
-		}
+func cohortCondition(selector []string, op string, cohortIDs ...string) *evaluation.Condition {
+	return &evaluation.Condition{Selector: selector, Op: op, Values: cohortIDs}
+}
+
+var (
+	userCohortSelector = []string{"context", "user", "cohort_ids"}
+	orgCohortSelector  = []string{"context", "groups", "org", "cohort_ids"}
+)
+
+func TestGetAllCohortIDsFromFlag(t *testing.T) {
+	expected := map[string]map[string]struct{}{
+		"flag-1": idSet("cohort1", "cohort2"),
+		"flag-2": idSet("cohort3", "cohort4", "cohort5", "cohort6"),
+		"flag-3": idSet("cohort7", "cohort8"),
+	}
+	for _, flag := range getTestFlags() {
+		assert.Equal(t, expected[flag.Key], getAllCohortIDsFromFlag(flag), flag.Key)
 	}
 }
 
 func TestGetGroupedCohortIDsFromFlag(t *testing.T) {
-	flags := getTestFlags()
-	expectedGroupedCohortIDs := map[string][]string{
-		"User":       {"cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6"},
-		"group_name": {"cohort7", "cohort8"},
+	expected := map[string]map[string]map[string]struct{}{
+		"flag-1": {"User": idSet("cohort1", "cohort2")},
+		"flag-2": {"User": idSet("cohort3", "cohort4", "cohort5", "cohort6")},
+		"flag-3": {"group_name": idSet("cohort7", "cohort8")},
 	}
-
-	for _, flag := range flags {
-		groupedCohortIDs := getGroupedCohortIDsFromFlag(flag)
-		for key, values := range groupedCohortIDs {
-			assert.Contains(t, expectedGroupedCohortIDs, key)
-			expectedSet := make(map[string]bool)
-			for _, id := range expectedGroupedCohortIDs[key] {
-				expectedSet[id] = true
-			}
-			for id := range values {
-				assert.True(t, expectedSet[id])
-			}
-		}
+	for _, flag := range getTestFlags() {
+		assert.Equal(t, expected[flag.Key], getGroupedCohortIDsFromFlag(flag), flag.Key)
 	}
 }
 
 func TestGetAllCohortIDsFromFlags(t *testing.T) {
-	flags := getTestFlags()
-	expectedCohortIDs := []string{
-		"cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6", "cohort7", "cohort8",
-	}
-	expectedCohortIDSet := make(map[string]bool)
-	for _, id := range expectedCohortIDs {
-		expectedCohortIDSet[id] = true
-	}
-
-	cohortIDs := getAllCohortIDsFromFlags(flags)
-	for id := range cohortIDs {
-		assert.True(t, expectedCohortIDSet[id])
-	}
+	assert.Equal(t,
+		idSet("cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6", "cohort7", "cohort8"),
+		getAllCohortIDsFromFlags(getTestFlags()))
 }
 
 func TestGetGroupedCohortIDsFromFlags(t *testing.T) {
-	flags := getTestFlags()
-	expectedGroupedCohortIDs := map[string][]string{
-		"User":       {"cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6"},
-		"group_name": {"cohort7", "cohort8"},
-	}
+	assert.Equal(t,
+		map[string]map[string]struct{}{
+			"User":       idSet("cohort1", "cohort2", "cohort3", "cohort4", "cohort5", "cohort6"),
+			"group_name": idSet("cohort7", "cohort8"),
+		},
+		getGroupedCohortIDsFromFlags(getTestFlags()))
+}
 
-	groupedCohortIDs := getGroupedCohortIDsFromFlags(flags)
-	for key, values := range groupedCohortIDs {
-		assert.Contains(t, expectedGroupedCohortIDs, key)
-		expectedSet := make(map[string]bool)
-		for _, id := range expectedGroupedCohortIDs[key] {
-			expectedSet[id] = true
-		}
-		for id := range values {
-			assert.True(t, expectedSet[id])
-		}
+func TestGetGroupedCohortConditionIDsKeepsEveryConditionInASegment(t *testing.T) {
+	tests := []struct {
+		name       string
+		conditions [][]*evaluation.Condition
+		expected   map[string]map[string]struct{}
+	}{
+		{
+			name: "AND of inclusion and exclusion",
+			conditions: [][]*evaluation.Condition{{
+				cohortCondition(userCohortSelector, "set contains any", "cohort-x"),
+				cohortCondition(userCohortSelector, "set does not contain any", "cohort-y"),
+			}},
+			expected: map[string]map[string]struct{}{"User": idSet("cohort-x", "cohort-y")},
+		},
+		{
+			name: "OR across condition lists",
+			conditions: [][]*evaluation.Condition{
+				{cohortCondition(userCohortSelector, "set contains any", "cohort-x")},
+				{cohortCondition(userCohortSelector, "set contains any", "cohort-y", "cohort-z")},
+			},
+			expected: map[string]map[string]struct{}{"User": idSet("cohort-x", "cohort-y", "cohort-z")},
+		},
+		{
+			name: "cohort condition after a non-cohort condition",
+			conditions: [][]*evaluation.Condition{{
+				{Selector: []string{"context", "user", "country"}, Op: "is", Values: []string{"US"}},
+				cohortCondition(userCohortSelector, "set contains any", "cohort-x"),
+			}},
+			expected: map[string]map[string]struct{}{"User": idSet("cohort-x")},
+		},
+		{
+			name: "user and group cohorts in the same segment",
+			conditions: [][]*evaluation.Condition{{
+				cohortCondition(userCohortSelector, "set contains any", "cohort-x"),
+				cohortCondition(orgCohortSelector, "set contains any", "cohort-org-1"),
+				cohortCondition(orgCohortSelector, "set does not contain any", "cohort-org-2"),
+				cohortCondition(userCohortSelector, "set does not contain any", "cohort-y"),
+			}},
+			expected: map[string]map[string]struct{}{
+				"User": idSet("cohort-x", "cohort-y"),
+				"org":  idSet("cohort-org-1", "cohort-org-2"),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			segment := &evaluation.Segment{Conditions: tt.conditions, Variant: "on"}
+			assert.Equal(t, tt.expected, getGroupedCohortConditionIDs(segment))
+
+			flag := &evaluation.Flag{Key: "flag", Segments: []*evaluation.Segment{segment}}
+			assert.Equal(t, tt.expected, getGroupedCohortIDsFromFlag(flag))
+
+			all := make(map[string]struct{})
+			for _, ids := range tt.expected {
+				for id := range ids {
+					all[id] = struct{}{}
+				}
+			}
+			assert.Equal(t, all, getAllCohortIDsFromFlag(flag))
+		})
 	}
 }
 

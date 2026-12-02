@@ -138,3 +138,37 @@ func TestEvaluateV2SkipsCohortLookupWhenRequestedFlagsTargetNoCohorts(t *testing
 	assert.Empty(t, cohorts.userLookups)
 	assert.Nil(t, user.CohortIds)
 }
+
+func TestEvaluateV2HonorsCohortExclusionAlongsideInclusionInOneSegment(t *testing.T) {
+	// "user" is in both cohort-a and cohort-b. The segment reads
+	// "not in cohort-b AND in cohort-a", so the user must not match.
+	flag := &evaluation.Flag{
+		Key:      "campaign",
+		Variants: enrichmentTestVariants,
+		Segments: []*evaluation.Segment{
+			{
+				Conditions: [][]*evaluation.Condition{
+					{
+						{
+							Selector: []string{"context", "user", "cohort_ids"},
+							Op:       "set does not contain any",
+							Values:   []string{"cohort-b"},
+						},
+						{
+							Selector: []string{"context", "user", "cohort_ids"},
+							Op:       "set contains any",
+							Values:   []string{"cohort-a"},
+						},
+					},
+				},
+				Variant: "on",
+			},
+		},
+	}
+
+	variants, user, cohorts := evaluateWithCohorts(t, []*evaluation.Flag{flag}, []string{"campaign"})
+
+	assert.NotContains(t, variants, "campaign")
+	assert.Equal(t, []map[string]struct{}{{"cohort-a": {}, "cohort-b": {}}}, cohorts.userLookups)
+	assert.Equal(t, map[string]struct{}{"cohort-a": {}, "cohort-b": {}}, user.CohortIds)
+}
