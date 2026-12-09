@@ -57,7 +57,7 @@ func Initialize(apiKey string, config *Config) *Client {
 			}
 		}
 
-		// Exposure service is always instantiated, using deployment key if no api key provided
+		// Exposure service is only created when an exposure API key is configured.
 		var es *exposureService
 		if config.ExposureConfig != nil && config.ExposureConfig.APIKey != "" {
 			exposureAmplitudeClient := amplitude.NewClient(config.ExposureConfig.Config)
@@ -166,7 +166,7 @@ func (c *Client) EvaluateV2WithOptions(user *experiment.User, options *EvaluateO
 			Metadata: result.Metadata,
 		}
 	}
-	if options.TracksExposure {
+	if options.TracksExposure && c.exposureService != nil {
 		c.exposureService.Track(newExposure(user, variants))
 	}
 	// Deprecated: Assignment tracking is deprecated. Use ExposureService with Exposure tracking instead.

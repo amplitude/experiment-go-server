@@ -55,6 +55,9 @@ func (a *flagConfigApiV2) getFlagConfigs() (map[string]*evaluation.Flag, error) 
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, &httpErrorResponseException{StatusCode: resp.StatusCode, Message: fmt.Sprintf("unexpected flag config response status: %d", resp.StatusCode)}
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
