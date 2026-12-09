@@ -4,11 +4,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/amplitude/experiment-go-server/pkg/logger"
-	"github.com/amplitude/experiment-go-server/pkg/experiment"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/amplitude/experiment-go-server/pkg/experiment"
+	"github.com/amplitude/experiment-go-server/pkg/logger"
 )
 
 const cohortRequestDelay = 100 * time.Millisecond
@@ -25,9 +26,9 @@ type directCohortDownloadApi struct {
 	log           *logger.Logger
 }
 
-func newDirectCohortDownloadApi(apiKey, secretKey string, 
-	maxCohortSize int, 
-	serverUrl string, 
+func newDirectCohortDownloadApi(apiKey, secretKey string,
+	maxCohortSize int,
+	serverUrl string,
 	logLevel logger.LogLevel,
 	loggerProvider logger.LoggerProvider) *directCohortDownloadApi {
 	api := &directCohortDownloadApi{
@@ -72,8 +73,10 @@ func (api *directCohortDownloadApi) getCohort(cohortID string, cohort *Cohort) (
 				MemberIds    []string `json:"memberIds"`
 				GroupType    string   `json:"groupType"`
 			}
-			if err := json.NewDecoder(response.Body).Decode(&cohortInfo); err != nil {
-				return nil, err
+			decodeErr := json.NewDecoder(response.Body).Decode(&cohortInfo)
+			response.Body.Close()
+			if decodeErr != nil {
+				return nil, decodeErr
 			}
 			api.log.Debug("getCohortMembers(%s): end - resultSize=%d", cohortID, cohortInfo.Size)
 			return &Cohort{
@@ -89,12 +92,23 @@ func (api *directCohortDownloadApi) getCohort(cohortID string, cohort *Cohort) (
 				}(),
 			}, nil
 		} else if response.StatusCode == http.StatusNoContent {
+			response.Body.Close()
 			api.log.Debug("getCohortMembers(%s): Cohort not modified", cohortID)
 			return nil, nil
 		} else if response.StatusCode == http.StatusRequestEntityTooLarge {
+			response.Body.Close()
 			return nil, &cohortTooLargeException{Message: "Cohort exceeds max cohort size of " + strconv.Itoa(api.MaxCohortSize)}
 		} else {
-			return nil, &httpErrorResponseException{StatusCode: response.StatusCode, Message: "Unexpected response code"}
+			response.Body.Close()
+			err := &httpErrorResponseException{StatusCode: response.StatusCode, Message: "Unexpected response code"}
+			if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+				return nil, err
+			}
+			errors++
+			if errors >= 3 {
+				return nil, err
+			}
+			time.Sleep(cohortRequestDelay)
 		}
 	}
 }

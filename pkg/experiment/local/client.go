@@ -166,7 +166,7 @@ func (c *Client) EvaluateV2WithOptions(user *experiment.User, options *EvaluateO
 			Metadata: result.Metadata,
 		}
 	}
-	if options.TracksExposure {
+	if options.TracksExposure && c.exposureService != nil {
 		c.exposureService.Track(newExposure(user, variants))
 	}
 	// Deprecated: Assignment tracking is deprecated. Use ExposureService with Exposure tracking instead.
