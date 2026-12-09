@@ -1,3 +1,10 @@
+## [1.13.4](https://github.com/amplitude/experiment-go-server/compare/v1.13.3...v1.13.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **local:** retain all cohort condition IDs ([#56](https://github.com/amplitude/experiment-go-server/issues/56)) ([8f37082](https://github.com/amplitude/experiment-go-server/commit/8f370825ef7bcdf5309da2e9de407dcebc5482fd))
+
 ## [1.13.3](https://github.com/amplitude/experiment-go-server/compare/v1.13.2...v1.13.3) (2026-12-01)
 
 
