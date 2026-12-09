@@ -6,6 +6,7 @@ import (
 	"github.com/amplitude/experiment-go-server/pkg/logger"
 	"github.com/spaolacci/murmur3"
 	"io"
+	"math"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -526,9 +527,8 @@ func coerceStringList(value interface{}) ([]string, error) {
 		}
 		stringList := make([]string, 0, len(values))
 		for _, element := range values {
-			if element == nil {
-				stringList = append(stringList, "null")
-				continue
+			if number, ok := element.(json.Number); ok {
+				element = normalizeJSONNumber(number)
 			}
 			stringValue := coerceString(element)
 			if stringValue != nil {
@@ -537,6 +537,33 @@ func coerceStringList(value interface{}) ([]string, error) {
 		}
 		return stringList, nil
 	}
+}
+
+func normalizeJSONNumber(number json.Number) string {
+	if i, err := strconv.ParseInt(number.String(), 10, 64); err == nil {
+		return strconv.FormatInt(i, 10)
+	}
+	f, err := number.Float64()
+	if err != nil {
+		return number.String()
+	}
+	return formatJavaDouble(f)
+}
+
+func formatJavaDouble(f float64) string {
+	if abs := math.Abs(f); abs == 0 || (abs >= 1e-3 && abs < 1e7) {
+		s := strconv.FormatFloat(f, 'f', -1, 64)
+		if !strings.Contains(s, ".") {
+			s += ".0"
+		}
+		return s
+	}
+	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
+	if !strings.Contains(mantissa, ".") {
+		mantissa += ".0"
+	}
+	exp, _ := strconv.Atoi(exponent)
+	return mantissa + "E" + strconv.Itoa(exp)
 }
 
 func isSetOperator(op string) bool {

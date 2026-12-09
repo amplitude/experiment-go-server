@@ -77,6 +77,14 @@ func TestJSONArrayStringCoercesNonStringElements(t *testing.T) {
 		{"boolean", `[true,false]`, OpSetContainsAny, "true", true},
 		{"mixed", `[1,"two",true]`, OpSetContains, "two", true},
 		{"malformed trailing JSON", `[1] trailing`, OpSetContainsAny, "1", false},
+		{"null dropped", `[null,"a"]`, OpSetIs, "a", true},
+		{"null not coerced", `[null]`, OpSetContainsAny, "null", false},
+		{"decimal", `[1.0]`, OpSetContainsAny, "1.0", true},
+		{"padded decimal", `[1.50]`, OpSetContainsAny, "1.5", true},
+		{"exponent", `[1e2]`, OpSetContainsAny, "100.0", true},
+		{"large double", `[12345678.5]`, OpSetContainsAny, "1.23456785E7", true},
+		{"small double", `[0.0001]`, OpSetContainsAny, "1.0E-4", true},
+		{"beyond long range", `[12345678901234567890]`, OpSetContainsAny, "1.2345678901234567E19", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := evaluateParityCondition(tc.value, tc.op, tc.filter); got != tc.want {
