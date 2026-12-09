@@ -74,7 +74,7 @@ func (api *directCohortDownloadApi) getCohort(cohortID string, cohort *Cohort) (
 				GroupType    string   `json:"groupType"`
 			}
 			decodeErr := json.NewDecoder(response.Body).Decode(&cohortInfo)
-			response.Body.Close()
+			_ = response.Body.Close()
 			if decodeErr != nil {
 				return nil, decodeErr
 			}
@@ -92,14 +92,14 @@ func (api *directCohortDownloadApi) getCohort(cohortID string, cohort *Cohort) (
 				}(),
 			}, nil
 		} else if response.StatusCode == http.StatusNoContent {
-			response.Body.Close()
+			_ = response.Body.Close()
 			api.log.Debug("getCohortMembers(%s): Cohort not modified", cohortID)
 			return nil, nil
 		} else if response.StatusCode == http.StatusRequestEntityTooLarge {
-			response.Body.Close()
+			_ = response.Body.Close()
 			return nil, &cohortTooLargeException{Message: "Cohort exceeds max cohort size of " + strconv.Itoa(api.MaxCohortSize)}
 		} else {
-			response.Body.Close()
+			_ = response.Body.Close()
 			err := &httpErrorResponseException{StatusCode: response.StatusCode, Message: "Unexpected response code"}
 			if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 				return nil, err

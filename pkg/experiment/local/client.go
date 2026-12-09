@@ -57,7 +57,7 @@ func Initialize(apiKey string, config *Config) *Client {
 			}
 		}
 
-		// Exposure service is always instantiated, using deployment key if no api key provided
+		// Exposure service is only created when an exposure API key is configured.
 		var es *exposureService
 		if config.ExposureConfig != nil && config.ExposureConfig.APIKey != "" {
 			exposureAmplitudeClient := amplitude.NewClient(config.ExposureConfig.Config)
