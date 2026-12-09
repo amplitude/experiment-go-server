@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/amplitude/experiment-go-server/pkg/logger"
 	"github.com/spaolacci/murmur3"
+	"io"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -394,13 +395,13 @@ func compareString(propValue string, op string, filterValues []string) bool {
 	for _, filterValue := range filterValues {
 		var result bool
 		switch op {
-		case OpLessThan:
+		case OpLessThan, OpVersionLessThan:
 			result = propValue < filterValue
-		case OpLessThanEquals:
+		case OpLessThanEquals, OpVersionLessThanEquals:
 			result = propValue <= filterValue
-		case OpGreaterThan:
+		case OpGreaterThan, OpVersionGreaterThan:
 			result = propValue > filterValue
-		case OpGreaterThanEquals:
+		case OpGreaterThanEquals, OpVersionGreaterThanEquals:
 			result = propValue >= filterValue
 		default:
 			result = false
@@ -436,7 +437,7 @@ func compareNumber(propValue float64, op string, filterValues []float64) bool {
 
 func matchesRegex(propValue string, filterValues []string) bool {
 	for _, filterValue := range filterValues {
-		match, _ := regexp.MatchString(filterValue, propValue)
+		match, _ := regexp.MatchString(`\A(?:`+filterValue+`)\z`, propValue)
 		if match {
 			return true
 		}
@@ -508,10 +509,27 @@ func coerceStringList(value interface{}) ([]string, error) {
 		if !strings.HasPrefix(stringValue, "[") {
 			return nil, nil
 		}
-		var stringList []string
-		err := json.Unmarshal([]byte(stringValue), &stringList)
+		var values []interface{}
+		decoder := json.NewDecoder(strings.NewReader(stringValue))
+		decoder.UseNumber()
+		err := decoder.Decode(&values)
 		if err != nil {
 			return nil, err
+		}
+		var trailing interface{}
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			return nil, fmt.Errorf("invalid trailing JSON data")
+		}
+		stringList := make([]string, 0, len(values))
+		for _, element := range values {
+			if element == nil {
+				stringList = append(stringList, "null")
+				continue
+			}
+			stringValue := coerceString(element)
+			if stringValue != nil {
+				stringList = append(stringList, *stringValue)
+			}
 		}
 		return stringList, nil
 	}
