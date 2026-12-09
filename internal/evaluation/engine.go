@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"github.com/amplitude/experiment-go-server/pkg/logger"
 	"github.com/spaolacci/murmur3"
+	"io"
+	"math"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -394,13 +396,13 @@ func compareString(propValue string, op string, filterValues []string) bool {
 	for _, filterValue := range filterValues {
 		var result bool
 		switch op {
-		case OpLessThan:
+		case OpLessThan, OpVersionLessThan:
 			result = propValue < filterValue
-		case OpLessThanEquals:
+		case OpLessThanEquals, OpVersionLessThanEquals:
 			result = propValue <= filterValue
-		case OpGreaterThan:
+		case OpGreaterThan, OpVersionGreaterThan:
 			result = propValue > filterValue
-		case OpGreaterThanEquals:
+		case OpGreaterThanEquals, OpVersionGreaterThanEquals:
 			result = propValue >= filterValue
 		default:
 			result = false
@@ -436,8 +438,12 @@ func compareNumber(propValue float64, op string, filterValues []float64) bool {
 
 func matchesRegex(propValue string, filterValues []string) bool {
 	for _, filterValue := range filterValues {
-		match, _ := regexp.MatchString(filterValue, propValue)
-		if match {
+		re, err := regexp.Compile(filterValue)
+		if err != nil {
+			continue
+		}
+		re.Longest()
+		if loc := re.FindStringIndex(propValue); loc != nil && loc[0] == 0 && loc[1] == len(propValue) {
 			return true
 		}
 	}
@@ -508,13 +514,56 @@ func coerceStringList(value interface{}) ([]string, error) {
 		if !strings.HasPrefix(stringValue, "[") {
 			return nil, nil
 		}
-		var stringList []string
-		err := json.Unmarshal([]byte(stringValue), &stringList)
+		var values []interface{}
+		decoder := json.NewDecoder(strings.NewReader(stringValue))
+		decoder.UseNumber()
+		err := decoder.Decode(&values)
 		if err != nil {
 			return nil, err
 		}
+		var trailing interface{}
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			return nil, fmt.Errorf("invalid trailing JSON data")
+		}
+		stringList := make([]string, 0, len(values))
+		for _, element := range values {
+			if number, ok := element.(json.Number); ok {
+				element = normalizeJSONNumber(number)
+			}
+			stringValue := coerceString(element)
+			if stringValue != nil {
+				stringList = append(stringList, *stringValue)
+			}
+		}
 		return stringList, nil
 	}
+}
+
+func normalizeJSONNumber(number json.Number) string {
+	if i, err := strconv.ParseInt(number.String(), 10, 64); err == nil {
+		return strconv.FormatInt(i, 10)
+	}
+	f, err := number.Float64()
+	if err != nil {
+		return number.String()
+	}
+	return formatJavaDouble(f)
+}
+
+func formatJavaDouble(f float64) string {
+	if abs := math.Abs(f); abs == 0 || (abs >= 1e-3 && abs < 1e7) {
+		s := strconv.FormatFloat(f, 'f', -1, 64)
+		if !strings.Contains(s, ".") {
+			s += ".0"
+		}
+		return s
+	}
+	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
+	if !strings.Contains(mantissa, ".") {
+		mantissa += ".0"
+	}
+	exp, _ := strconv.Atoi(exponent)
+	return mantissa + "E" + strconv.Itoa(exp)
 }
 
 func isSetOperator(op string) bool {

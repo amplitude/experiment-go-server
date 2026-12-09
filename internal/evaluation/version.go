@@ -12,7 +12,7 @@ type version struct {
 	preRelease string
 }
 
-const versionPattern = "^(\\d+)\\.(\\d+)(\\.(\\d+)(-(([-\\w]+\\.?)*))?)?$"
+const versionPattern = `^(0|[0-9]\d*)\.(0|[0-9]\d*)(\.(0|[0-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?)?$`
 
 var regex, _ = regexp.Compile(versionPattern)
 
