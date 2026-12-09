@@ -23,16 +23,18 @@ func evaluateParityCondition(value interface{}, op string, values ...string) boo
 
 func TestRegexRequiresWholePropertyMatch(t *testing.T) {
 	for _, tc := range []struct {
-		name, value, op string
-		want            bool
+		name, filter, value, op string
+		want                    bool
 	}{
-		{"substring match", "prefix-foo-suffix", OpRegexMatch, false},
-		{"substring inverse", "prefix-foo-suffix", OpRegexDoesNotMatch, true},
-		{"whole match", "foo", OpRegexMatch, true},
-		{"whole inverse", "foo", OpRegexDoesNotMatch, false},
+		{"substring match", "foo", "prefix-foo-suffix", OpRegexMatch, false},
+		{"substring inverse", "foo", "prefix-foo-suffix", OpRegexDoesNotMatch, true},
+		{"whole match", "foo", "foo", OpRegexMatch, true},
+		{"whole inverse", "foo", "foo", OpRegexDoesNotMatch, false},
+		{"invalid pattern match", "a)|(b", "abc", OpRegexMatch, false},
+		{"invalid pattern inverse", "a)|(b", "abc", OpRegexDoesNotMatch, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := evaluateParityCondition(tc.value, tc.op, "foo"); got != tc.want {
+			if got := evaluateParityCondition(tc.value, tc.op, tc.filter); got != tc.want {
 				t.Fatalf("match = %t, want %t", got, tc.want)
 			}
 		})
