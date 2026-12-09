@@ -437,11 +437,12 @@ func compareNumber(propValue float64, op string, filterValues []float64) bool {
 
 func matchesRegex(propValue string, filterValues []string) bool {
 	for _, filterValue := range filterValues {
-		if _, err := regexp.Compile(filterValue); err != nil {
+		re, err := regexp.Compile(filterValue)
+		if err != nil {
 			continue
 		}
-		match, _ := regexp.MatchString(`\A(?:`+filterValue+`)\z`, propValue)
-		if match {
+		re.Longest()
+		if loc := re.FindStringIndex(propValue); loc != nil && loc[0] == 0 && loc[1] == len(propValue) {
 			return true
 		}
 	}

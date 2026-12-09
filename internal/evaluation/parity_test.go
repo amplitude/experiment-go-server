@@ -32,6 +32,9 @@ func TestRegexRequiresWholePropertyMatch(t *testing.T) {
 		{"whole inverse", "foo", "foo", OpRegexDoesNotMatch, false},
 		{"invalid pattern match", "a)|(b", "abc", OpRegexMatch, false},
 		{"invalid pattern inverse", "a)|(b", "abc", OpRegexDoesNotMatch, true},
+		{"unterminated quote match", `\Qabc`, "abc", OpRegexMatch, true},
+		{"unterminated quote inverse", `\Qabc`, "abc", OpRegexDoesNotMatch, false},
+		{"alternation prefers whole match", "a|ab", "ab", OpRegexMatch, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := evaluateParityCondition(tc.value, tc.op, tc.filter); got != tc.want {
