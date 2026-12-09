@@ -35,6 +35,9 @@ func toEvent(assignment *assignment) amplitude.Event {
 		EventProperties: make(map[string]interface{}),
 		UserProperties:  make(map[amplitude.IdentityOp]map[string]interface{}),
 	}
+	if len(assignment.user.Groups) > 0 {
+		event.Groups = assignment.user.Groups
+	}
 
 	// Loop to set event_properties
 	for resultsKey, result := range assignment.results {

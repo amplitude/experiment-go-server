@@ -396,11 +396,30 @@ func (c *Client) requiredCohortsInStorage(flagConfigs []*evaluation.Flag) {
 // cohorts targeted by the requested flags (plus their dependencies)
 // There's no need to check every single flag in the deployment.
 func (c *Client) enrichUserWithCohorts(user *experiment.User, flags []*evaluation.Flag) (*experiment.User, error) {
+	enrichedUser := *user
+	if user.CohortIds != nil {
+		enrichedUser.CohortIds = make(map[string]struct{}, len(user.CohortIds))
+		for id := range user.CohortIds {
+			enrichedUser.CohortIds[id] = struct{}{}
+		}
+	}
+	if user.GroupCohortIds != nil {
+		enrichedUser.GroupCohortIds = make(map[string]map[string]map[string]struct{}, len(user.GroupCohortIds))
+		for groupType, groupNames := range user.GroupCohortIds {
+			enrichedUser.GroupCohortIds[groupType] = make(map[string]map[string]struct{}, len(groupNames))
+			for groupName, ids := range groupNames {
+				enrichedUser.GroupCohortIds[groupType][groupName] = make(map[string]struct{}, len(ids))
+				for id := range ids {
+					enrichedUser.GroupCohortIds[groupType][groupName][id] = struct{}{}
+				}
+			}
+		}
+	}
 	groupedCohortIDs := getGroupedCohortIDsFromFlags(flags)
 
 	if cohortIDs, ok := groupedCohortIDs[userGroupType]; ok {
 		if len(cohortIDs) > 0 && user.UserId != "" {
-			user.CohortIds = c.cohortStorage.getCohortsForUser(user.UserId, cohortIDs)
+			enrichedUser.CohortIds = c.cohortStorage.getCohortsForUser(user.UserId, cohortIDs)
 		}
 	}
 
@@ -414,9 +433,9 @@ func (c *Client) enrichUserWithCohorts(user *experiment.User, flags []*evaluatio
 				continue
 			}
 			if cohortIDs, ok := groupedCohortIDs[groupType]; ok {
-				user.AddGroupCohortIds(groupType, groupName, c.cohortStorage.getCohortsForGroup(groupType, groupName, cohortIDs))
+				enrichedUser.AddGroupCohortIds(groupType, groupName, c.cohortStorage.getCohortsForGroup(groupType, groupName, cohortIDs))
 			}
 		}
 	}
-	return user, nil
+	return &enrichedUser, nil
 }

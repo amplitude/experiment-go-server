@@ -11,6 +11,7 @@ func TestToEvent(t *testing.T) {
 	user := &experiment.User{
 		UserId:   "user",
 		DeviceId: "device",
+		Groups:   map[string][]string{"org": {"acme"}},
 	}
 
 	results := map[string]experiment.Variant{
@@ -40,6 +41,9 @@ func TestToEvent(t *testing.T) {
 	}
 	if event.DeviceID != "device" {
 		t.Errorf("DeviceID was %s, expected %s", event.DeviceID, "device")
+	}
+	if !reflect.DeepEqual(event.Groups, user.Groups) {
+		t.Errorf("Groups were %v, expected %v", event.Groups, user.Groups)
 	}
 	if len(event.UserProperties) != 2 {
 		t.Errorf("Length of UserProperties was %d, expected %d", len(event.UserProperties), 2)

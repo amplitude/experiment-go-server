@@ -94,7 +94,7 @@ func TestEvaluateV2OnlyLooksUpCohortsOfRequestedFlags(t *testing.T) {
 	assert.Equal(t, "on", variants["flag-a"].Value)
 	assert.NotContains(t, variants, "flag-b")
 	assert.Equal(t, []map[string]struct{}{{"cohort-a": {}}}, cohorts.userLookups)
-	assert.Equal(t, map[string]struct{}{"cohort-a": {}}, user.CohortIds)
+	assert.Nil(t, user.CohortIds)
 }
 
 func TestEvaluateV2LooksUpCohortsOfRequestedFlagDependencies(t *testing.T) {
@@ -109,7 +109,7 @@ func TestEvaluateV2LooksUpCohortsOfRequestedFlagDependencies(t *testing.T) {
 	assert.Equal(t, "on", variants["parent"].Value)
 	assert.Equal(t, "on", variants["child"].Value)
 	assert.Equal(t, []map[string]struct{}{{"cohort-b": {}}}, cohorts.userLookups)
-	assert.Equal(t, map[string]struct{}{"cohort-b": {}}, user.CohortIds)
+	assert.Nil(t, user.CohortIds)
 }
 
 func TestEvaluateV2WithoutFlagKeysLooksUpAllCohorts(t *testing.T) {
@@ -123,7 +123,7 @@ func TestEvaluateV2WithoutFlagKeysLooksUpAllCohorts(t *testing.T) {
 	assert.Equal(t, "on", variants["flag-a"].Value)
 	assert.Equal(t, "on", variants["flag-b"].Value)
 	assert.Equal(t, []map[string]struct{}{{"cohort-a": {}, "cohort-b": {}}}, cohorts.userLookups)
-	assert.Equal(t, map[string]struct{}{"cohort-a": {}, "cohort-b": {}}, user.CohortIds)
+	assert.Nil(t, user.CohortIds)
 }
 
 func TestEvaluateV2SkipsCohortLookupWhenRequestedFlagsTargetNoCohorts(t *testing.T) {
@@ -137,4 +137,39 @@ func TestEvaluateV2SkipsCohortLookupWhenRequestedFlagsTargetNoCohorts(t *testing
 	assert.Equal(t, "on", variants["plain"].Value)
 	assert.Empty(t, cohorts.userLookups)
 	assert.Nil(t, user.CohortIds)
+}
+
+func TestEvaluateV2PreservesCallerCohortMaps(t *testing.T) {
+	log := logger.New(logger.Error, logger.NewDefault())
+	flags := newInMemoryFlagConfigStorage()
+	flags.putFlagConfig(userCohortFlag("user-flag", "user-cohort"))
+	flags.putFlagConfig(&evaluation.Flag{
+		Key: "group-flag", Variants: enrichmentTestVariants,
+		Segments: []*evaluation.Segment{{
+			Conditions: [][]*evaluation.Condition{{{
+				Selector: []string{"context", "groups", "org", "cohort_ids"},
+				Op:       "set contains any", Values: []string{"group-cohort"},
+			}}},
+			Variant: "on",
+		}},
+	})
+	cohorts := newInMemoryCohortStorage()
+	cohorts.putCohort(&Cohort{Id: "user-cohort", MemberIds: []string{"user"}, GroupType: userGroupType})
+	cohorts.putCohort(&Cohort{Id: "group-cohort", MemberIds: []string{"acme"}, GroupType: "org"})
+	client := &Client{log: log, config: &Config{}, engine: evaluation.NewEngine(log), cohortStorage: cohorts, flagConfigStorage: flags}
+	user := &experiment.User{
+		UserId: "user", Groups: map[string][]string{"org": {"acme"}},
+		CohortIds: map[string]struct{}{"existing": {}},
+		GroupCohortIds: map[string]map[string]map[string]struct{}{
+			"org": {"acme": {"existing-group": {}}},
+		},
+	}
+	variants, err := client.EvaluateV2(user, nil)
+	assert.NoError(t, err)
+	assert.Equal(t, "on", variants["user-flag"].Key)
+	assert.Equal(t, "on", variants["group-flag"].Key)
+	assert.Equal(t, map[string]struct{}{"existing": {}}, user.CohortIds)
+	assert.Equal(t, map[string]map[string]map[string]struct{}{
+		"org": {"acme": {"existing-group": {}}},
+	}, user.GroupCohortIds)
 }

@@ -95,7 +95,8 @@ func (c *Client) FetchV2WithContextAndOptions(user *experiment.User, ctx context
 }
 
 func (c *Client) doFetch(ctx context.Context, user *experiment.User, timeout time.Duration, fetchOptions *FetchOptions) (map[string]experiment.Variant, error) {
-	addLibraryContext(user)
+	requestUser := *user
+	addLibraryContext(&requestUser)
 	endpoint, err := url.Parse(c.config.ServerUrl)
 	if err != nil {
 		return nil, err
@@ -104,7 +105,7 @@ func (c *Client) doFetch(ctx context.Context, user *experiment.User, timeout tim
 	if c.config.Debug {
 		endpoint.RawQuery = fmt.Sprintf("d=%s", randStringRunes(5))
 	}
-	jsonBytes, err := json.Marshal(user)
+	jsonBytes, err := json.Marshal(&requestUser)
 	if err != nil {
 		return nil, err
 	}
