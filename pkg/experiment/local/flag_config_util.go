@@ -34,7 +34,9 @@ func getGroupedCohortConditionIDs(segment *evaluation.Segment) map[string]map[st
 						continue
 					}
 					values := condition.Values
-					cohortIDs[groupType] = make(map[string]struct{})
+					if _, exists := cohortIDs[groupType]; !exists {
+						cohortIDs[groupType] = make(map[string]struct{})
+					}
 					for _, value := range values {
 						cohortIDs[groupType][value] = struct{}{}
 					}
