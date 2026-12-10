@@ -25,6 +25,25 @@ func retryTestClient(server *httptest.Server, backoff *RetryBackoff, timeout tim
 	}
 }
 
+func TestFetchV2AddsLibraryOnlyToRequest(t *testing.T) {
+	requestUsers := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestUsers <- r.Header.Get("X-Amp-Exp-User")
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer server.Close()
+	client := retryTestClient(server, nil, time.Second)
+	user := &experiment.User{UserId: "user"}
+	_, err := client.FetchV2(user)
+	require.NoError(t, err)
+	data, err := base64.StdEncoding.DecodeString(<-requestUsers)
+	require.NoError(t, err)
+	var sent experiment.User
+	require.NoError(t, json.Unmarshal(data, &sent))
+	require.Equal(t, "experiment-go-server/"+experiment.VERSION, sent.Library)
+	require.Empty(t, user.Library)
+}
+
 func TestFetchRetryCancellationDuringBackoff(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
