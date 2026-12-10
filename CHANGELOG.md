@@ -1,3 +1,12 @@
+## [1.13.5](https://github.com/amplitude/experiment-go-server/compare/v1.13.4...v1.13.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* **evaluation:** align local rule operators with shared engine ([#58](https://github.com/amplitude/experiment-go-server/issues/58)) ([58793f8](https://github.com/amplitude/experiment-go-server/commit/58793f827906687cadbec30a722c4cc66df1e226))
+* **experiment:** preserve caller users and track assignment groups ([#59](https://github.com/amplitude/experiment-go-server/issues/59)) ([8bb707b](https://github.com/amplitude/experiment-go-server/commit/8bb707b4e95dd3807288c0a75e0b452604893c80))
+* **local:** preserve flags and retry cohorts on HTTP errors ([#57](https://github.com/amplitude/experiment-go-server/issues/57)) ([58b69f4](https://github.com/amplitude/experiment-go-server/commit/58b69f4d4509bb0a19df5383a4349acce8a5b743))
+
 ## [1.13.4](https://github.com/amplitude/experiment-go-server/compare/v1.13.3...v1.13.4) (2026-12-09)
 
 
