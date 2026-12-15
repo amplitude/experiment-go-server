@@ -37,6 +37,12 @@ jobs:
       with:
         node-version: '22'
 
+    - name: Install release tools
+      run: |
+        corepack enable
+        corepack prepare pnpm@10.34.9 --activate
+        pnpm install --frozen-lockfile --ignore-scripts
+
     - name: Semantic Release --dry-run
       if: ${{ github.event.inputs.dryRun == 'true'}}
       env:
@@ -46,9 +52,7 @@ jobs:
         GIT_COMMITTER_NAME: amplitude-sdk-bot
         GIT_COMMITTER_EMAIL: amplitude-sdk-bot@users.noreply.github.com
         GEM_HOST_API_KEY: ${{secrets.GEM_HOST_API_KEY}}
-      run: |
-        npm ci
-        npm exec semantic-release -- --dry-run
+      run: pnpm exec semantic-release --dry-run
 
     - name: Semantic Release
       if: ${{ github.event.inputs.dryRun == 'false'}}
@@ -59,6 +63,4 @@ jobs:
         GIT_COMMITTER_NAME: amplitude-sdk-bot
         GIT_COMMITTER_EMAIL: amplitude-sdk-bot@users.noreply.github.com
         GEM_HOST_API_KEY: ${{secrets.GEM_HOST_API_KEY}}
-      run: |
-        npm ci
-        npm exec semantic-release
+      run: pnpm exec semantic-release
