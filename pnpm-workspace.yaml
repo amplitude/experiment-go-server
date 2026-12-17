@@ -1,0 +1,7 @@
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+
+overrides:
+  # The Go SDK publishes to GitHub. The unused npm publisher bundles npm and tar.
+  "semantic-release>@semantic-release/npm": "-"
+  "cross-spawn@^7.0.0": "7.1.2"
