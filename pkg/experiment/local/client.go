@@ -41,6 +41,7 @@ type Client struct {
 
 func Initialize(apiKey string, config *Config) *Client {
 	initMutex.Lock()
+	defer initMutex.Unlock()
 	client := clients[apiKey]
 	if client == nil {
 		if apiKey == "" {
@@ -100,7 +101,6 @@ func Initialize(apiKey string, config *Config) *Client {
 		client.log.Debug("config: %v", *config)
 		clients[apiKey] = client
 	}
-	initMutex.Unlock()
 	return client
 }
 
