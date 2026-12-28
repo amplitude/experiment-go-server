@@ -17,7 +17,11 @@ module.exports = {
         ["@semantic-release/changelog", {
             "changelogFile": "CHANGELOG.md"
         }],
-        "@semantic-release/github",
+        ["@semantic-release/github", {
+            // The release GitHub App can write to pull requests but not to issues.
+            "successCommentCondition": "<% return Boolean(issue.pull_request); %>",
+            "failCommentCondition": false
+        }],
         [
         "@google/semantic-release-replace-plugin",
         {
